@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Mini Jogo</title>
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: #111;
+        color: white;
+        font-family: Arial;
+    }
+    #ui {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+    }
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <div id="timer">Tempo: 0.0s</div>
+    <div id="skill">Sword: PRONTO</div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// IMAGENS
+let playerImg = new Image();
+playerImg.src = "player.png"; // troca depois
+
+let enemyImg = new Image();
+enemyImg.src = "enemy.png"; // opcional
+
+let swordImg = new Image();
+swordImg.src = "sword.png"; // opcional
+
+const timerText = document.getElementById("timer");
+const skillText = document.getElementById("skill");
+
+let player = {
+    x: 100,
+    y: 100,
+    size: 40,
+    speed: 5,
+    angle: 0,
+    swordActive: 0,
+    swordCooldown: 0
+};
+
+let enemy = {
+    x: 300,
+    y: 300,
+    size: 50,
+    speed: 2,
+    angle: 0,
+    stunned: 0
+};
+
+let keys = {};
+let startTime = Date.now();
+
+document.addEventListener("keydown", (e) => {
+    keys[e.key.toLowerCase()] = true;
+
+    if (e.code === "Space" && player.swordCooldown <= 0) {
+        player.swordActive = 15;
+        player.swordCooldown = 180;
+    }
+});
+
+document.addEventListener("keyup", (e) => {
+    keys[e.key.toLowerCase()] = false;
+});
+
+function update() {
+    let dx = 0;
+    let dy = 0;
+
+    if (keys["w"]) dy -= 1;
+    if (keys["s"]) dy += 1;
+    if (keys["a"]) dx -= 1;
+    if (keys["d"]) dx += 1;
+
+    player.x += dx * player.speed;
+    player.y += dy * player.speed;
+
+    if (dx !== 0 || dy !== 0) {
+        player.angle = Math.atan2(dy, dx);
+    }
+
+    // inimigo
+    let ex = player.x - enemy.x;
+    let ey = player.y - enemy.y;
+
+    if (enemy.stunned <= 0) {
+        let dist = Math.hypot(ex, ey);
+        enemy.x += (ex / dist) * enemy.speed;
+        enemy.y += (ey / dist) * enemy.speed;
+        enemy.angle = Math.atan2(ey, ex);
+    } else {
+        enemy.stunned--;
+    }
+
+    // posição da espada
+    let swordDist = 50;
+    let swordX = player.x + player.size/2 + Math.cos(player.angle) * swordDist;
+    let swordY = player.y + player.size/2 + Math.sin(player.angle) * swordDist;
+
+    // hit espada
+    if (player.swordActive > 0) {
+        let hit =
+            swordX < enemy.x + enemy.size &&
+            swordX > enemy.x &&
+            swordY < enemy.y + enemy.size &&
+            swordY > enemy.y;
+
+        if (hit) {
+            enemy.stunned = 120;
+            player.swordActive = 0;
+        }
+    }
+
+    // colisão player
+    let hitPlayer =
+        player.x < enemy.x + enemy.size &&
+        player.x + player.size > enemy.x &&
+        player.y < enemy.y + enemy.size &&
+        player.y + player.size > enemy.y;
+
+    if (hitPlayer) {
+        alert("PERDEU XD\nTempo: " + ((Date.now() - startTime)/1000).toFixed(1) + "s");
+        resetGame();
+    }
+
+    if (player.swordActive > 0) player.swordActive--;
+    if (player.swordCooldown > 0) player.swordCooldown--;
+
+    // UI
+    if (player.swordCooldown > 0) {
+        skillText.innerText = "Sword: " + (player.swordCooldown/60).toFixed(1) + "s";
+    } else {
+        skillText.innerText = "Sword: PRONTO";
+    }
+
+    let time = ((Date.now() - startTime)/1000).toFixed(1);
+    timerText.innerText = "Tempo: " + time + "s";
+
+    player.swordX = swordX;
+    player.swordY = swordY;
+}
+
+function drawImageRotated(img, x, y, size, angle) {
+    ctx.save();
+    ctx.translate(x + size/2, y + size/2);
+    ctx.rotate(angle);
+    ctx.drawImage(img, -size/2, -size/2, size, size);
+    ctx.restore();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // PLAYER (com imagem)
+    drawImageRotated(playerImg, player.x, player.y, player.size, player.angle);
+
+    // ESPADA
+    if (player.swordActive > 0) {
+        if (swordImg.complete) {
+            drawImageRotated(swordImg, player.swordX - 10, player.swordY - 10, 20, player.angle);
+        } else {
+            ctx.fillStyle = "white";
+            ctx.beginPath();
+            ctx.arc(player.swordX, player.swordY, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // INIMIGO
+    if (enemyImg.complete) {
+        drawImageRotated(enemyImg, enemy.x, enemy.y, enemy.size, enemy.angle);
+    } else {
+        ctx.fillStyle = enemy.stunned > 0 ? "cyan" : "red";
+        ctx.fillRect(enemy.x, enemy.y, enemy.size, enemy.size);
+    }
+}
+
+function resetGame() {
+    player.x = 100;
+    player.y = 100;
+    enemy.x = 300;
+    enemy.y = 300;
+    player.swordCooldown = 0;
+    player.swordActive = 0;
+    enemy.stunned = 0;
+    startTime = Date.now();
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+
+</body>
+</html>
